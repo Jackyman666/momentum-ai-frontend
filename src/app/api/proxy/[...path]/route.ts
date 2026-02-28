@@ -36,19 +36,36 @@ function copyRequestHeaders(req: NextRequest) {
 
 // 同时预处理了请求参数和响应参数
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  console.log(`[Proxy] Received ${req.method} ${req.url}`)
   const { path } = await ctx.params
   const targetUrl = buildTargetUrl(req, path)
 
-  const body = ['GET', 'HEAD'].includes(req.method) ? undefined : req.body // GET/HEAD 无 body
+  const hasBody = !['GET', 'HEAD'].includes(req.method)
+  let body = hasBody ? await req.text() : undefined
+  const headers = copyRequestHeaders(req)
+  headers.delete('content-length')
+  // body = body?.replace(/14/, `"one"`)
 
-  // 注意：req.body 只能读一次，所以这里直接把 req 作为 fetch 的 body 来源
-  const upstream = await fetch(targetUrl, {
+  console.log(`[Proxy] Forwarding to ${targetUrl} with body: ${body}`)
+
+  // body = `{"user_id":"aa8c8447-44d9-4b3a-8c69-8ed87a114da2","goal_id":"a470ab85-3720-4a1c-b795-598aea6937f0","goal_content":{"duration":"14","current_situation":"asd","task":"asd"}}`
+
+  const init: RequestInit = {
     method: req.method,
-    headers: copyRequestHeaders(req),
+    headers,
     body: body,
     redirect: 'manual',
     cache: 'no-store',
-  })
+  }
+
+  let upstream: Response
+  try {
+    // 请求体在这里已经被读取成字符串并重新透传到后端。
+    upstream = await fetch(targetUrl, init)
+  } catch (err) {
+    console.error(`[Proxy] Error forwarding to ${targetUrl}:`, err)
+    return new Response('Error forwarding request', { status: 502 })
+  }
 
   // 传回前端
   // 关键：尽量“透传”上游响应（包含流式 body）

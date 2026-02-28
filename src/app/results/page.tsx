@@ -68,12 +68,20 @@ export default function ResultsPage() {
                     <h2 className="text-sm font-semibold">Goal ID: {item.goal_id}</h2>
                     <p className="mt-1 text-xs opacity-75">生成时间：{new Date(item.created_at).toLocaleString()}</p>
                   </div>
-                  <Link
-                    href={`/results/${encodeURIComponent(item.goal_id)}/submit`}
-                    className="inline-flex h-8 items-center justify-center rounded-lg border border-black/15 px-3 text-xs dark:border-white/20"
-                  >
-                    去递交
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/results/${encodeURIComponent(item.goal_id)}/edit`}
+                      className="inline-flex h-8 items-center justify-center rounded-lg border border-black/15 px-3 text-xs dark:border-white/20"
+                    >
+                      Edit
+                    </Link>
+                    <Link
+                      href={`/results/${encodeURIComponent(item.goal_id)}/submit`}
+                      className="inline-flex h-8 items-center justify-center rounded-lg border border-black/15 px-3 text-xs dark:border-white/20"
+                    >
+                      去递交
+                    </Link>
+                  </div>
                 </div>
 
                 <div className="mt-3 space-y-3">

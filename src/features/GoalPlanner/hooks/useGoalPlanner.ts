@@ -12,21 +12,13 @@ import type {
   PlannerPhase,
 } from '../types/goalPlanner'
 
-// 轮询间隔等待函数。
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 // 生成前端侧的业务 id（goal_id / attachment_id）。
 function createId(prefix: 'goal' | 'attachment') {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return `${prefix}_${crypto.randomUUID()}`
-  }
+  return `${crypto.randomUUID()}`
 
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
 }
 
-// 将表单值映射为上传到 blob 的 json 数据。
+// 将表单值映射为后端需要的 goal json 数据。
 function buildGoalPayload(args: {
   userId: string
   goalId: string
@@ -39,7 +31,7 @@ function buildGoalPayload(args: {
     goal_content: {
       duration: args.values.durationDays,
       current_situation: args.values.currentSituation.trim(),
-      goal: args.values.goal.trim(),
+      task: args.values.goal.trim(),
       attachment_id: args.attachmentId,
     },
   }
@@ -74,10 +66,8 @@ export function useGoalPlanner() {
 
   // 处理完整流程：
   // 1) 生成 id
-  // 2) 前端直传 attachment / goal json 到 blob
-  // 3) 调后端开始生成计划
-  // 4) 轮询状态直到完成
-  // 5) 前端从 blob 拉取最新 json 结果
+  // 2) 前端直传 attachment 到 S3
+  // 3) goal json 直接交给后端并长等待最终结果
   const submit = React.useCallback(async (values: GoalFormValues, userId: string) => {
     try {
       setError(undefined)
@@ -91,9 +81,6 @@ export function useGoalPlanner() {
       }
       if (!trimmedSituation) {
         throw new Error('Current situation 不能为空')
-      }
-      if (values.durationDays < 1 || values.durationDays > 30) {
-        throw new Error('Duration 必须在 1 到 30 天之间')
       }
 
       const newGoalId = createId('goal')
@@ -113,48 +100,36 @@ export function useGoalPlanner() {
         values,
       })
 
-      setPhase('uploading-goal-json')
-      await goalPlannerApi.uploadGoalBlob(payload)
-
       setPhase('triggering-plan')
-      await goalPlannerApi.triggerPlanGeneration(payload)
-
-      setPhase('polling')
-      const maxPollCount = 120
-      for (let i = 0; i < maxPollCount; i++) {
-        const pollStatus = await goalPlannerApi.getPlanStatus(newGoalId)
-        if (pollStatus) {
-          setStatus(pollStatus)
-        }
-
-        if (pollStatus?.status === 'completed') {
-          const enrichedGoalBlob = await goalPlannerApi.getEnrichedGoalBlob(userId, newGoalId)
-          if (!enrichedGoalBlob) {
-            throw new Error('任务结果为空，请稍后重试')
-          }
-
-          if (isMountedRef.current) {
-            setResult(enrichedGoalBlob)
-            setPhase('completed')
-          }
-
-          upsertGeneratedResult({
-            goalId: newGoalId,
-            userId,
-            data: enrichedGoalBlob,
-          })
-
-          return
-        }
-
-        if (pollStatus?.status === 'failed') {
-          throw new Error(pollStatus.message || '后端生成计划失败')
-        }
-
-        await sleep(2_000)
+      if (isMountedRef.current) {
+        setStatus({
+          goal_id: newGoalId,
+          status: 'processing',
+          message: '后端正在生成计划，请稍候...',
+        })
       }
 
-      throw new Error('轮询超时，请稍后再试')
+      const enrichedGoalBlob = await goalPlannerApi.generatePlan(payload)
+      if (!enrichedGoalBlob) {
+        throw new Error('任务结果为空，请稍后重试')
+      }
+
+      if (isMountedRef.current) {
+        setStatus({
+          goal_id: newGoalId,
+          status: 'completed',
+          progress: 100,
+          message: '计划生成完成',
+        })
+        setResult(enrichedGoalBlob)
+        setPhase('completed')
+      }
+
+      upsertGeneratedResult({
+        goalId: newGoalId,
+        userId,
+        data: enrichedGoalBlob,
+      })
     } catch (err) {
       if (isMountedRef.current) {
         setError(normalizeError(err))

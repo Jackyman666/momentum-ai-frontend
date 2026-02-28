@@ -6,15 +6,32 @@ import type { GoalFormValues } from '../types/goalPlanner'
 type GoalFormProps = {
   onSubmit: (values: GoalFormValues) => Promise<void> | void
   disabled?: boolean
+  initialValues?: Partial<Omit<GoalFormValues, 'attachment'>>
 }
 
 // 负责采集用户目标输入（含可选单附件）并做基础前端校验。
-export function GoalForm({ onSubmit, disabled = false }: GoalFormProps) {
-  const [durationDays, setDurationDays] = React.useState<number>(14)
-  const [currentSituation, setCurrentSituation] = React.useState('')
-  const [goal, setGoal] = React.useState('')
+export function GoalForm({ onSubmit, disabled = false, initialValues }: GoalFormProps) {
+  const [durationDays, setDurationDays] = React.useState<string>(initialValues?.durationDays ?? '14')
+  const [currentSituation, setCurrentSituation] = React.useState(initialValues?.currentSituation ?? '')
+  const [goal, setGoal] = React.useState(initialValues?.goal ?? '')
   const [attachment, setAttachment] = React.useState<File | null>(null)
   const [localError, setLocalError] = React.useState<string>()
+
+  React.useEffect(() => {
+    if (!initialValues) {
+      return
+    }
+
+    if (initialValues.durationDays != null) {
+      setDurationDays(initialValues.durationDays)
+    }
+    if (initialValues.currentSituation != null) {
+      setCurrentSituation(initialValues.currentSituation)
+    }
+    if (initialValues.goal != null) {
+      setGoal(initialValues.goal)
+    }
+  }, [initialValues, initialValues?.durationDays, initialValues?.currentSituation, initialValues?.goal])
 
   // 仅保留一个附件，符合当前产品约束。
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -42,10 +59,6 @@ export function GoalForm({ onSubmit, disabled = false }: GoalFormProps) {
       setLocalError('请填写 current situation')
       return
     }
-    if (durationDays < 1 || durationDays > 30) {
-      setLocalError('时间范围需在 1-30 天')
-      return
-    }
 
     await onSubmit({
       durationDays,
@@ -67,7 +80,7 @@ export function GoalForm({ onSubmit, disabled = false }: GoalFormProps) {
           min={1}
           max={30}
           value={durationDays}
-          onChange={(e) => setDurationDays(Number(e.target.value))}
+          onChange={(e) => setDurationDays(e.target.value)}
           disabled={disabled}
           className="w-full rounded-lg border border-black/15 bg-transparent px-3 py-2 outline-none focus:ring-2 focus:ring-black/20 dark:border-white/20 dark:focus:ring-white/20"
         />

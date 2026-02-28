@@ -36,7 +36,7 @@ function writeAll(items: GeneratedResultListItem[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
 }
 
-// 写入一条生成结果；若 goal_id 已存在则覆盖。
+// 写入一条生成结果（临时数据模式）：每个用户仅保留最新一条。
 export function upsertGeneratedResult(payload: {
   goalId: string
   userId: string
@@ -52,7 +52,7 @@ export function upsertGeneratedResult(payload: {
 
   const next = [
     nextItem,
-    ...current.filter((item) => !(item.goal_id === payload.goalId && item.user_id === payload.userId)),
+    ...current.filter((item) => item.user_id !== payload.userId),
   ]
 
   writeAll(next)
@@ -67,4 +67,33 @@ export function getGeneratedResultsByUser(userId: string) {
 
 export function getGeneratedResultByGoal(userId: string, goalId: string) {
   return getGeneratedResultsByUser(userId).find((item) => item.goal_id === goalId)
+}
+
+// 更新已存在的结果项（编辑模式使用）。
+export function updateGeneratedResult(payload: {
+  userId: string
+  originalGoalId: string
+  data: EnrichedGoalBlob
+}) {
+  const current = readAll()
+  const target = current.find((item) => item.user_id === payload.userId && item.goal_id === payload.originalGoalId)
+
+  if (!target) {
+    return
+  }
+
+  const nextItem: GeneratedResultListItem = {
+    ...target,
+    goal_id: payload.data.goal_id,
+    data: payload.data,
+  }
+
+  const next = [
+    nextItem,
+    ...current.filter(
+      (item) => !(item.user_id === payload.userId && item.goal_id === payload.originalGoalId),
+    ),
+  ]
+
+  writeAll(next)
 }

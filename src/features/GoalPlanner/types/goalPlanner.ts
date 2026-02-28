@@ -2,15 +2,13 @@
 export type PlannerPhase =
   | 'idle'
   | 'uploading-attachment'
-  | 'uploading-goal-json'
   | 'triggering-plan'
-  | 'polling'
   | 'completed'
   | 'failed'
 
 // 表单输入模型。
 export type GoalFormValues = {
-  durationDays: number
+  durationDays: string
   currentSituation: string
   goal: string
   attachment: File | null
@@ -18,9 +16,9 @@ export type GoalFormValues = {
 
 // 上传到 blob 的目标内容。
 export type GoalContent = {
-  duration: number
+  duration: string
   current_situation: string
-  goal: string
+  task: string
   attachment_id?: string
 }
 

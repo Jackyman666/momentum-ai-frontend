@@ -92,6 +92,7 @@ export async function apiFetch<T>(path: string, opts: RequestOptions = {}): Prom
 
   const credentials = 'include' // 同域 BFF 场景下让 cookie 生效（若你们用 cookie 会话）
 
+  console.log(`[API] ${method} ${url} - body: ${body ?? '[no body]'} - headers: ${JSON.stringify(headers)} - timeout: ${opts.timeoutMs ?? 30000}ms`)
   try {
     const res = await fetch(url, {
       method,

@@ -3,6 +3,7 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useSupabaseAuth } from '@/shared/hooks/useSupabaseAuth'
+import { loadIntakeDraft } from '../services/intakeDraftStore'
 import { GoalForm } from '../components/GoalForm'
 import { useGoalPlanner } from '../hooks/useGoalPlanner'
 
@@ -10,13 +11,11 @@ import { useGoalPlanner } from '../hooks/useGoalPlanner'
 function getPhaseText(phase: string) {
   switch (phase) {
     case 'uploading-attachment':
-      return '正在上传附件到 blob...'
-    case 'uploading-goal-json':
-      return '正在上传目标 JSON 到 blob...'
+      return '正在上传附件到 S3...'
     case 'triggering-plan':
-      return '已提交后端，准备生成计划...'
-    case 'polling':
-      return '正在轮询后端状态...'
+      return '已提交目标 JSON 到后端，准备生成计划...'
+    case 'streaming':
+      return '正在监听后端 SSE 生成状态...'
     case 'completed':
       return '任务计划生成完成'
     case 'failed':
@@ -30,8 +29,28 @@ function getPhaseText(phase: string) {
 export function GoalPlannerView() {
   const { phase, submit, error, status, goalId, isBusy, reset } = useGoalPlanner()
   const auth = useSupabaseAuth()
+  const [draft, setDraft] = React.useState<{
+    goal: string
+    durationDays: string
+    currentSituation: string
+  }>()
 
   const currentUserId = auth.user?.id
+
+  const handleSubmit = React.useCallback(
+    async (values: Parameters<typeof submit>[0]) => {
+      if (!currentUserId) {
+        return
+      }
+
+      await submit(values, currentUserId)
+    },
+    [submit, currentUserId],
+  )
+
+  React.useEffect(() => {
+    setDraft(loadIntakeDraft())
+  }, [])
 
   if (auth.loading) {
     return (
@@ -53,27 +72,23 @@ export function GoalPlannerView() {
     )
   }
 
-  const handleSubmit = React.useCallback(
-    async (values: Parameters<typeof submit>[0]) => {
-      if (!currentUserId) {
-        return
-      }
-
-      await submit(values, currentUserId)
-    },
-    [submit, currentUserId],
-  )
-
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
       <section className="space-y-2">
         <h1 className="text-2xl font-semibold sm:text-3xl">Anti-Procrastination Goal Planner</h1>
         <p className="text-sm opacity-80">
-          输入目标信息后，前端会生成 goal_id 与 attachment_id，上传到 blob，触发后端生成计划并轮询状态。
+          输入目标信息后，前端会上传 attachment 到 S3，goal JSON 直接交给后端，并通过 SSE 监听最终结果。
         </p>
+        <Link href="/form/chat" className="inline-flex text-sm underline opacity-85">
+          使用 Chat Mode（只描述 goal，AI 自动补全细节）
+        </Link>
       </section>
 
-      <GoalForm onSubmit={handleSubmit} disabled={isBusy || !currentUserId || !auth.isEmailConfirmed} />
+      <GoalForm
+        onSubmit={handleSubmit}
+        disabled={isBusy || !currentUserId || !auth.isEmailConfirmed}
+        initialValues={draft}
+      />
 
       {!currentUserId || !auth.isEmailConfirmed ? (
         <p className="-mt-2 text-sm opacity-80">
